@@ -217,6 +217,7 @@ tree = app_commands.CommandTree(client)
 craftyBakcendURL = os.getenv('CRAFTY_BACKEND_URL')
 craftyUsername = os.getenv('CRAFTY_USERNAME')
 craftyPassword = os.getenv('CRAFTY_PASSWORD')
+craftyServerID = os.getenv('CRAFTY_SERVER_ID')
 rcon_port = 25575  # Change this if your server uses a different RCON port.
 
 @client.event
@@ -252,20 +253,20 @@ async def online(interaction: discord.Interaction):
     """Checks the online status of the Minecraft server and returns the list of online players."""
     session = requests.Session()
     session.post( f"{craftyBakcendURL}/auth/login", json={"username": craftyUsername, "password": craftyPassword},).raise_for_status()
-    status = session.get(f"{craftyBakcendURL}/servers/1c974bdc-b492-4169-81ad-29bf5c1c45d6/status")
-    status.raise_for_status()
-    isonline = status.json().get("running") == True
+    stats = session.get(f"{craftyBakcendURL}/servers/{craftyServerID}/stats")
+    stats.raise_for_status()
+    isonline = stats.json().get("running") == True
     if check_channel(interaction.guild.id, interaction.channel.id, interaction.user, minecraft=True):
         write_file(interaction.user, '/online', interaction.guild, '/online')
         Emoji_guild = client.get_guild(938325287333154896)
         if isonline:
-            status = session.post(
-            f"{craftyBakcendURL}/servers/1c974bdc-b492-4169-81ad-29bf5c1c45d6/status",
+            stats = session.post(
+            f"{craftyBakcendURL}/servers/{craftyServerID}/stats",
             json={"rconPort": rcon_port},
             )
-            status.raise_for_status()
-            number_of_players = status.json().get("online")
-            players = status.json().get("players")
+            stats.raise_for_status()
+            number_of_players = stats.json().get("online")
+            players = stats.json().get("players")
             client_emojis = Emoji_guild.emojis
             for player in players:
                     if player in [emoji.name for emoji in client_emojis]:
@@ -287,9 +288,9 @@ async def online(interaction: discord.Interaction):
                         player_emoji = discord.utils.get(client_emojis, name=player)
                         players[players.index(player)] = f"{player_emoji}{player}"
             thumbnail_url = "https://i.ibb.co/gbXqwpq9/image.png"
-            motd = session.get(f"{craftyBakcendURL}/servers/cerealbox/")
+            motd = session.get(f"{craftyBakcendURL}/servers/{craftyServerID}/stats")
             motd.raise_for_status()
-            motd = motd.json().get("motd")
+            motd = motd.json().get("desc")
             embed_description = motd
             online_embed = discord.Embed(title="Server Status", color=discord.Color.green(), description=embed_description)
 
@@ -319,13 +320,13 @@ async def start(interaction: discord.Interaction):
                 json={"username": craftyUsername, "password": craftyPassword},
                 timeout=15,
             ).raise_for_status()
-            isonline = session.get(f"{craftyBakcendURL}/servers/cerealbox/status")
+            isonline = session.get(f"{craftyBakcendURL}/servers/{craftyServerID}/stats")
             isonline.raise_for_status()
-            isonline = isonline.json().get("status") == "running"
+            isonline = isonline.json().get("running") == True
             if isonline:
                 return "running"
-            session.post(f"{craftyBakcendURL}/servers/cerealbox/start", timeout=15).raise_for_status()   
-            status_response = session.get(f"{craftyBakcendURL}/servers/cerealbox/status", timeout=15)
+            session.post(f"{craftyBakcendURL}/servers/{craftyServerID}/action/start_server", timeout=15).raise_for_status()   
+            status_response = session.get(f"{craftyBakcendURL}/servers/{craftyServerID}/status", timeout=15)
             status_response.raise_for_status()
             return status_response.json().get("status", "unknown")
 
