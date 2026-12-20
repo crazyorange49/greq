@@ -7,11 +7,9 @@ from discord import app_commands
 from dotenv import load_dotenv
 import requests
 import asyncio
-from datetime import datetime
 from discord.utils import get
 from gpio import cleanup
 import pyttsx3
-import re
 import pandas as pd
 import datetime
 import base64
@@ -205,12 +203,9 @@ slots_payTable = 'BAR\tBAR\tBAR\t\tpays\t$254\nBELL\tBELL\tBELL\tpays\t$24\nPLUM
 ITEMS = ["CHERRY", "LEMON", "ORANGE", "PLUM", "BELL", "BAR"]
 
 
-output = None
-global voice_channel
 voice_channel = None
 joinee = None
 engine = pyttsx3.init()
-global client_settings
 
 #bot start up process
 load_dotenv()
@@ -219,16 +214,15 @@ intents = discord.Intents.all()
 client = discord.Client(command_prefix='!', intents=intents)
 tree = app_commands.CommandTree(client)
 
-minepanelBakcendURL = os.getenv('MINEPANEL_BACKEND_URL')
-minepanelUsername = os.getenv('MINEPANEL_USERNAME')
-minepanelPassword = os.getenv('MINEPANEL_PASSWORD')
+craftyBakcendURL = os.getenv('CRAFTY_BACKEND_URL')
+craftyUsername = os.getenv('CRAFTY_USERNAME')
+craftyPassword = os.getenv('CRAFTY_PASSWORD')
 rcon_port = 25575  # Change this if your server uses a different RCON port.
 
 @client.event
 async def on_ready():
-    await tree.sync()
     print(f'{client.user} has connected to Discord!')
-    try: 
+    try:
         synced = await tree.sync()
         print(f"synced {len(synced)} commands")
     except Exception as e:
@@ -251,27 +245,27 @@ async def settings(interaction: discord.Interaction,
     responce = settingsSetter(guild_id, gamba_id, minecraft_id, tts_id)
     await interaction.response.send_message(responce, ephemeral=True)
 
+
 # minecraft server commands
 @tree.command(name="online")
 async def online(interaction: discord.Interaction):
     """Checks the online status of the Minecraft server and returns the list of online players."""
     session = requests.Session()
-    session.post( f"{minepanelBakcendURL}/auth/login", json={"username": minepanelUsername, "password": minepanelPassword},).raise_for_status()
-    isonline = session.get(f"{minepanelBakcendURL}/servers/cerealbox/status")
-    isonline.raise_for_status()
-    isonline = isonline.json().get("status") == "running"
+    session.post( f"{craftyBakcendURL}/auth/login", json={"username": craftyUsername, "password": craftyPassword},).raise_for_status()
+    status = session.get(f"{craftyBakcendURL}/servers/1c974bdc-b492-4169-81ad-29bf5c1c45d6/status")
+    status.raise_for_status()
+    isonline = status.json().get("running") == True
     if check_channel(interaction.guild.id, interaction.channel.id, interaction.user, minecraft=True):
         write_file(interaction.user, '/online', interaction.guild, '/online')
         Emoji_guild = client.get_guild(938325287333154896)
         if isonline:
-            global output
-            onlineList = session.post(
-            f"{minepanelBakcendURL}/servers/cerealbox/players/online",
+            status = session.post(
+            f"{craftyBakcendURL}/servers/1c974bdc-b492-4169-81ad-29bf5c1c45d6/status",
             json={"rconPort": rcon_port},
             )
-            onlineList.raise_for_status()
-            number_of_players = onlineList.json().get("online")
-            players = onlineList.json().get("players")
+            status.raise_for_status()
+            number_of_players = status.json().get("online")
+            players = status.json().get("players")
             client_emojis = Emoji_guild.emojis
             for player in players:
                     if player in [emoji.name for emoji in client_emojis]:
@@ -293,7 +287,7 @@ async def online(interaction: discord.Interaction):
                         player_emoji = discord.utils.get(client_emojis, name=player)
                         players[players.index(player)] = f"{player_emoji}{player}"
             thumbnail_url = "https://i.ibb.co/gbXqwpq9/image.png"
-            motd = session.get(f"{minepanelBakcendURL}/servers/cerealbox/")
+            motd = session.get(f"{craftyBakcendURL}/servers/cerealbox/")
             motd.raise_for_status()
             motd = motd.json().get("motd")
             embed_description = motd
@@ -321,17 +315,17 @@ async def start(interaction: discord.Interaction):
     def request_server_start():
         with requests.Session() as session:
             session.post(
-                f"{minepanelBakcendURL}/auth/login",
-                json={"username": minepanelUsername, "password": minepanelPassword},
+                f"{craftyBakcendURL}/auth/login",
+                json={"username": craftyUsername, "password": craftyPassword},
                 timeout=15,
             ).raise_for_status()
-            isonline = session.get(f"{minepanelBakcendURL}/servers/cerealbox/status")
+            isonline = session.get(f"{craftyBakcendURL}/servers/cerealbox/status")
             isonline.raise_for_status()
             isonline = isonline.json().get("status") == "running"
             if isonline:
                 return "running"
-            session.post(f"{minepanelBakcendURL}/servers/cerealbox/start", timeout=15).raise_for_status()   
-            status_response = session.get(f"{minepanelBakcendURL}/servers/cerealbox/status", timeout=15)
+            session.post(f"{craftyBakcendURL}/servers/cerealbox/start", timeout=15).raise_for_status()   
+            status_response = session.get(f"{craftyBakcendURL}/servers/cerealbox/status", timeout=15)
             status_response.raise_for_status()
             return status_response.json().get("status", "unknown")
 
@@ -380,8 +374,9 @@ async def money(interaction: discord.Interaction):
     message_author = interaction.user
     if check_channel(interaction.guild.id, interaction.channel.id, message_author, gamba=True):         
             write_file(message_author, "SLASH COMMAND", interaction.guild, "/money")
-            if get_money(message_author.id)[1]:
-                await interaction.response.send_message(f"{message_author}`s money is ${get_money(message_author.id)[0]}")
+            account = get_money(message_author.id)
+            if account[1]:
+                await interaction.response.send_message(f"{message_author}`s money is ${account[0]}")
             else:
                 await interaction.response.send_message(f"either an error occurred or user {message_author} doesnt exists")
             print("message responded")
@@ -396,34 +391,35 @@ async def leave(interaction: discord.Interaction):
     write_file(message_author, "SLASH COMMAND", interaction.guild, "/leave")
     if voice_channel is None:
         await interaction.response.send_message("I am not in a vc", ephemeral=True)
-    else:      
- 
+    else:
+        left_channel = voice_channel
         voice_channel = None
         joinee = None
         await vc.disconnect(force=True)
         cleanup()
-        await interaction.response.send_message(f"left {voice_channel}", ephemeral=True)
+        await interaction.response.send_message(f"left {left_channel}", ephemeral=True)
 
-@tree.command(name="join")
-async def join(interaction: discord.Interaction):
-    """Joins the voice channel of the user."""
-    global vc
-    global joinee
-    global voice_channel
-    message_author = interaction.user        
-    write_file(message_author, "SLASH COMMAND", interaction.guild, "/join")
-    if message_author.voice is None:
-        await interaction.response.send_message("you need to be in a vc", ephemeral=True)
-    elif joinee != "None":
-        voice_channel = message_author.voice.channel
-        joinee = message_author
-        vc = await voice_channel.connect()
-        # game = discord.Game(f"speaking for {joinee}")
-        # await client.change_presence(status=discord.Status.online, activity=game)
-        await interaction.response.send_message(f"joined {voice_channel}", ephemeral=True)
-        print(f" vc id: {voice_channel.id}")
-    else:
-        await interaction.response.send_message(f"i am already in use by {joinee}", ephemeral=True)
+# temporarily disabled due to issues with voice channel connection
+# @tree.command(name="join")
+# async def join(interaction: discord.Interaction):
+#     """Joins the voice channel of the user."""
+#     global vc
+#     global joinee
+#     global voice_channel
+#     message_author = interaction.user        
+#     write_file(message_author, "SLASH COMMAND", interaction.guild, "/join")
+#     if message_author.voice is None:
+#         await interaction.response.send_message("you need to be in a vc", ephemeral=True)
+#     elif joinee != "None":
+#         voice_channel = message_author.voice.channel
+#         joinee = message_author
+#         vc = await voice_channel.connect()
+#         # game = discord.Game(f"speaking for {joinee}")
+#         # await client.change_presence(status=discord.Status.online, activity=game)
+#         await interaction.response.send_message(f"joined {voice_channel}", ephemeral=True)
+#         print(f" vc id: {voice_channel.id}")
+#     else:
+#         await interaction.response.send_message(f"i am already in use by {joinee}", ephemeral=True)
 
 
 @client.event
@@ -558,24 +554,10 @@ async def on_message(message):
     #gamba section
     #checks message content for the words !gamba and responds with the contents of the GambaCommands file
     if msg == "!gamba":
-        if str(message.guild) == 'None':
+        if str(message.guild) == 'None' or check_channel(guild_id, channel_id, message_author, True):
             write_file(message_author, RAW_MSG, command=msg)
-            commands_gamba = ""
-            with open("GambaCommands.txt", 'r')as file:
-                data = file.readlines()
-            for x in data:
-                commands_gamba += x
-            await message.channel.send(commands_gamba)
-            print("message responded")
-        elif check_channel(guild_id, channel_id, message_author, True):
-            write_file(message_author, RAW_MSG, command=msg)
-            with open("GambaCommands.txt", 'r')as file:
-                data = file.readlines()
-            commands_gamba = ""
-            with open("GambaCommands.txt", 'r')as file:
-                data = file.readlines()
-            for x in data:
-                commands_gamba += x
+            with open("GambaCommands.txt", 'r') as file:
+                commands_gamba = file.read()
             await message.channel.send(commands_gamba)
             print("message responded")
 
@@ -583,15 +565,12 @@ async def on_message(message):
 
     #checks message content for the words !addaccount and adds message authors account to GambaLogs.txt
     if msg == "!addaccount":
-        if str(message.guild) == 'None':
-            write_file(message_author, RAW_MSG, command=msg)
-            if create_account(message_author, message_authorID):
-                await message.channel.send(f"{message_author}'s account has been created and starts with $1000")
+        is_direct_message = str(message.guild) == 'None'
+        if is_direct_message or check_channel(guild_id, channel_id, message_author, True):
+            if is_direct_message:
+                write_file(message_author, RAW_MSG, command=msg)
             else:
-                await message.channel.send(f"either an error occurred or user {message_author} already exists")
-            print("message responded")
-        elif check_channel(guild_id, channel_id, message_author, True):
-            write_file(message_author, RAW_MSG, guild_name, msg)
+                write_file(message_author, RAW_MSG, guild_name, msg)
             if create_account(message_author, message_authorID):
                 await message.channel.send(f"{message_author}'s account has been created and starts with $1000")
             else:
@@ -600,42 +579,29 @@ async def on_message(message):
 
     #cheakc message content for the words !slotspt and responds with the slots pay table
     if msg.startswith("!slotspt"):
-        if str(message.guild) == 'None':
-            write_file(message_author, RAW_MSG, command=msg)
-            await message.channel.send(slots_payTable)
-            print("message responded")
-        elif check_channel(guild_id, channel_id, message_author, True):
-            write_file(message_author, RAW_MSG, guild_name, msg)
+        is_direct_message = str(message.guild) == 'None'
+        if is_direct_message or check_channel(guild_id, channel_id, message_author, True):
+            if is_direct_message:
+                write_file(message_author, RAW_MSG, command=msg)
+            else:
+                write_file(message_author, RAW_MSG, guild_name, msg)
             await message.channel.send(slots_payTable)
             print("message responded")
 
     #checks message content for !slots and will run slots() function
     elif msg.startswith("!slots"):
         if check_user(message_authorID):
-            if str(message.guild) == 'None':
+            is_direct_message = str(message.guild) == 'None'
+            if is_direct_message or check_channel(guild_id, channel_id, message_author, True):
                 write_file(message_author, RAW_MSG, command=msg)
-                spins = 1
                 try:
                     spins = int(msg.split()[1])
-                    results = slots_calculations(spins, message_authorID)
-                    await message.channel.send(f"total winnings: {results[1]}\n money: {get_money(message_authorID)[0]} ({results[2]})")
-                    print("message responded")
                 except IndexError:
-                    results = slots_calculations(spins, message_authorID)
-                    await message.channel.send(f"total winnings: {results[1]}\n money: {get_money(message_authorID)[0]} ({results[2]})")
-                    print("message responded")
-            elif check_channel(guild_id, channel_id, message_author, True):
-                write_file(message_author, RAW_MSG, command=msg)
-                spins = 1
-                try:
-                    spins = int(msg.split()[1])
-                    results = slots_calculations(spins, message_authorID)
-                    await message.channel.send(f"total winnings: {results[1]}\n money: {get_money(message_authorID)[0]} ({results[2]})")
-                    print("message responded")
-                except IndexError:
-                    results = slots_calculations(spins, message_authorID)
-                    await message.channel.send(f"total winnings: {results[1]}\n money: {get_money(message_authorID)[0]} ({results[2]})")
-                    print("message responded")
+                    spins = 1
+                results = slots_calculations(spins, message_authorID)
+                balance = get_money(message_authorID)[0]
+                await message.channel.send(f"total winnings: {results[1]}\n money: {balance} ({results[2]})")
+                print("message responded")
         else:
             return
 
