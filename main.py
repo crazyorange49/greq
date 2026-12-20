@@ -214,11 +214,33 @@ intents = discord.Intents.all()
 client = discord.Client(command_prefix='!', intents=intents)
 tree = app_commands.CommandTree(client)
 
-craftyBakcendURL = os.getenv('CRAFTY_BACKEND_URL')
-craftyUsername = os.getenv('CRAFTY_USERNAME')
-craftyPassword = os.getenv('CRAFTY_PASSWORD')
-craftyServerID = os.getenv('CRAFTY_SERVER_ID')
-rcon_port = 25575  # Change this if your server uses a different RCON port.
+CRAFTY_BACKEND_URL = os.getenv("CRAFTY_BACKEND_URL")
+CRAFTY_USERNAME = os.getenv("CRAFTY_USERNAME")
+CRAFTY_PASSWORD = os.getenv("CRAFTY_PASSWORD")
+CRAFTY_SERVER_ID = os.getenv("CRAFTY_SERVER_ID")
+
+
+def crafty_api_url(path):
+    base_url = CRAFTY_BACKEND_URL.rstrip("/")
+    if base_url.endswith("/api/v2"):
+        return f"{base_url}/{path.lstrip('/')}"
+    return f"{base_url}/api/v2/{path.lstrip('/')}"
+
+
+def authenticate_crafty(session):
+    response = session.post(
+        crafty_api_url("auth/login"),
+        json={"username": CRAFTY_USERNAME, "password": CRAFTY_PASSWORD},
+        timeout=15,
+    )
+    response.raise_for_status()
+    login_data = response.json()
+    token_data = login_data.get("data") if isinstance(login_data, dict) else None
+    token = token_data.get("token") if isinstance(token_data, dict) else None
+    if not isinstance(token, str) or not token:
+        raise requests.RequestException("Crafty login response did not include an API token.")
+    session.headers.update({"Authorization": f"Bearer {token}"})
+
 
 @client.event
 async def on_ready():
@@ -252,51 +274,53 @@ async def settings(interaction: discord.Interaction,
 async def online(interaction: discord.Interaction):
     """Checks the online status of the Minecraft server and returns the list of online players."""
     session = requests.Session()
-    session.post( f"{craftyBakcendURL}/auth/login", json={"username": craftyUsername, "password": craftyPassword},).raise_for_status()
-    stats = session.get(f"{craftyBakcendURL}/servers/{craftyServerID}/stats")
-    stats.raise_for_status()
-    isonline = stats.json().get("running") == True
+    authenticate_crafty(session)
+    stats_response = session.get(
+        crafty_api_url(f"servers/{CRAFTY_SERVER_ID}/stats"),
+        timeout=15,
+    )
+    stats_response.raise_for_status()
+    server_stats = stats_response.json()
+    isonline = server_stats.get("running") is True
     if check_channel(interaction.guild.id, interaction.channel.id, interaction.user, minecraft=True):
         write_file(interaction.user, '/online', interaction.guild, '/online')
         Emoji_guild = client.get_guild(938325287333154896)
         if isonline:
-            stats = session.post(
-            f"{craftyBakcendURL}/servers/{craftyServerID}/stats",
-            json={"rconPort": rcon_port},
-            )
-            stats.raise_for_status()
-            number_of_players = stats.json().get("online")
-            players = stats.json().get("players")
+            number_of_players = server_stats.get("online", 0)
+            players = server_stats.get("players", [])
+            if isinstance(players, str):
+                players = json.loads(players)
+            if players is None:
+                players = []
             client_emojis = Emoji_guild.emojis
+            formatted_players = []
             for player in players:
-                    if player in [emoji.name for emoji in client_emojis]:
-                        player_emoji = discord.utils.get(client_emojis, name=player)
-                        players[players.index(player)] = f"{player_emoji}{player}"
-                    else:
-                        player_uuid = requests.get(f"https://api.mojang.com/users/profiles/minecraft/{player}").json()["id"]
-                        player_value = requests.get(f"https://sessionserver.mojang.com/session/minecraft/profile/{player_uuid}").json()["properties"][0]["value"]
-                        player_texture = json.loads(base64.b64decode(player_value))["textures"]["SKIN"]["url"]
-                        with open(f"skin.png", "wb") as image_file:
-                            image_file.write(requests.get(player_texture).content)
-                        image_file = Image.open("skin.png")
-                        image_file.crop((8, 8, 16, 16)).save("skin.png")
-                        image_file.close()
-                        image_file = Image.open("skin.png")
-                        image_file.resize((128, 128), resample=Image.NEAREST).save(f"{player}.png")
-                        image_file.close()
-                        await Emoji_guild.create_custom_emoji(name=player, image= open(f"{player}.png", "rb").read())
-                        player_emoji = discord.utils.get(client_emojis, name=player)
-                        players[players.index(player)] = f"{player_emoji}{player}"
+                player_emoji = discord.utils.get(client_emojis, name=player)
+                if player_emoji is None:
+                    player_uuid = requests.get(f"https://api.mojang.com/users/profiles/minecraft/{player}").json()["id"]
+                    player_value = requests.get(f"https://sessionserver.mojang.com/session/minecraft/profile/{player_uuid}").json()["properties"][0]["value"]
+                    player_texture = json.loads(base64.b64decode(player_value))["textures"]["SKIN"]["url"]
+                    with open("skin.png", "wb") as image_file:
+                        image_file.write(requests.get(player_texture).content)
+                    image_file = Image.open("skin.png")
+                    image_file.crop((8, 8, 16, 16)).save("skin.png")
+                    image_file.close()
+                    image_file = Image.open("skin.png")
+                    image_file.resize((128, 128), resample=Image.NEAREST).save(f"{player}.png")
+                    image_file.close()
+                    with open(f"{player}.png", "rb") as emoji_file:
+                        player_emoji = await Emoji_guild.create_custom_emoji(
+                            name=player,
+                            image=emoji_file.read(),
+                        )
+                formatted_players.append(f"{player_emoji}{player}")
             thumbnail_url = "https://i.ibb.co/gbXqwpq9/image.png"
-            motd = session.get(f"{craftyBakcendURL}/servers/{craftyServerID}/stats")
-            motd.raise_for_status()
-            motd = motd.json().get("desc")
-            embed_description = motd
-            online_embed = discord.Embed(title="Server Status", color=discord.Color.green(), description=embed_description)
+            motd = server_stats.get("desc")
+            online_embed = discord.Embed(title="Server Status", color=discord.Color.green(), description=motd)
 
             online_embed.set_thumbnail(url=thumbnail_url)
             online_embed.add_field(name="Online Players", value=str(number_of_players), inline=True)
-            online_embed.add_field(name="Players", value='\n'.join(players) if players else "No players online", inline=True)
+            online_embed.add_field(name="Players", value='\n'.join(formatted_players) if formatted_players else "No players online", inline=True)
             await interaction.response.send_message(embed=online_embed)
         else:
             await interaction.response.send_message("The server is not running.", ephemeral=True)
@@ -315,33 +339,35 @@ async def start(interaction: discord.Interaction):
 
     def request_server_start():
         with requests.Session() as session:
+            authenticate_crafty(session)
+            stats_response = session.get(
+                crafty_api_url(f"servers/{CRAFTY_SERVER_ID}/stats"),
+                timeout=15,
+            )
+            stats_response.raise_for_status()
+            if stats_response.json().get("running") is True:
+                return "running"
             session.post(
-                f"{craftyBakcendURL}/auth/login",
-                json={"username": craftyUsername, "password": craftyPassword},
+                crafty_api_url(f"servers/{CRAFTY_SERVER_ID}/action/start_server"),
                 timeout=15,
             ).raise_for_status()
-            isonline = session.get(f"{craftyBakcendURL}/servers/{craftyServerID}/stats")
-            isonline.raise_for_status()
-            isonline = isonline.json().get("running") == True
-            if isonline:
-                return "running"
-            session.post(f"{craftyBakcendURL}/servers/{craftyServerID}/action/start_server", timeout=15).raise_for_status()   
-            status_response = session.get(f"{craftyBakcendURL}/servers/{craftyServerID}/status", timeout=15)
+            status_response = session.get(
+                crafty_api_url(f"servers/{CRAFTY_SERVER_ID}/stats"),
+                timeout=15,
+            )
             status_response.raise_for_status()
-            return status_response.json().get("status", "unknown")
+            return "running" if status_response.json().get("running") is True else "starting"
 
     try:
         server_status = await asyncio.to_thread(request_server_start)
     except requests.RequestException:
-        print("Failed to start the Minecraft server through Minepanel.")
-        await interaction.followup.send("Minepanel couldn't start the server. please contact me.", ephemeral=True)
+        print("Failed to start the Minecraft server through Crafty.")
+        await interaction.followup.send("Crafty couldn't start the server. Please contact me.", ephemeral=True)
         return
 
     status_messages = {
         "running": ("The server is online and ready for players.", discord.Color.green()),
         "starting": ("Startup is underway. Give it a moment, then check `/online`.", discord.Color.gold()),
-        "stopped": ("The start request was accepted, but the server still reports stopped.", discord.Color.orange()),
-        "not_found": ("Minepanel couldn't find the configured server.", discord.Color.red()),
     }
     description, color = status_messages.get(
         server_status,
