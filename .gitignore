@@ -186,3 +186,4 @@ tts_folder/Voice.mp3
 apiTesting.py
 LLM_Experimental/Data_collection.py
 userSettings.csv
+*.pem
