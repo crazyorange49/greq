@@ -229,7 +229,7 @@ def crafty_api_url(path):
 
 
 def authenticate_crafty(session):
-https://192.168.1.66:8443/panel/dashboard    session.verify = CRAFTY_CA_BUNDLE or True
+    session.verify = CRAFTY_CA_BUNDLE or True
     response = session.post(
         crafty_api_url("auth/login"),
         json={"username": CRAFTY_USERNAME, "password": CRAFTY_PASSWORD},
