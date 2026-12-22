@@ -218,6 +218,7 @@ CRAFTY_BACKEND_URL = os.getenv("CRAFTY_BACKEND_URL")
 CRAFTY_USERNAME = os.getenv("CRAFTY_USERNAME")
 CRAFTY_PASSWORD = os.getenv("CRAFTY_PASSWORD")
 CRAFTY_SERVER_ID = os.getenv("CRAFTY_SERVER_ID")
+CRAFTY_CA_BUNDLE = os.getenv("CRAFTY_CA_BUNDLE")
 
 
 def crafty_api_url(path):
@@ -228,6 +229,7 @@ def crafty_api_url(path):
 
 
 def authenticate_crafty(session):
+    session.verify = CRAFTY_CA_BUNDLE or True
     response = session.post(
         crafty_api_url("auth/login"),
         json={"username": CRAFTY_USERNAME, "password": CRAFTY_PASSWORD},

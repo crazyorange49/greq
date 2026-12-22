@@ -3,3 +3,5 @@ greq is a discord bot that i made for a project at my vocational school, but has
 
 
 the code is bad, im working on redesinging it i worked on this in a very short time frame
+
+For a Crafty server using a self-signed certificate, set `CRAFTY_CA_BUNDLE` to the path of its PEM certificate (or CA bundle). Crafty API requests will continue to verify the certificate using that file.
