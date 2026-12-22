@@ -229,7 +229,7 @@ def crafty_api_url(path):
 
 
 def authenticate_crafty(session):
-    session.verify = CRAFTY_CA_BUNDLE or True
+https://192.168.1.66:8443/panel/dashboard    session.verify = CRAFTY_CA_BUNDLE or True
     response = session.post(
         crafty_api_url("auth/login"),
         json={"username": CRAFTY_USERNAME, "password": CRAFTY_PASSWORD},
@@ -362,8 +362,8 @@ async def start(interaction: discord.Interaction):
 
     try:
         server_status = await asyncio.to_thread(request_server_start)
-    except requests.RequestException:
-        print("Failed to start the Minecraft server through Crafty.")
+    except requests.RequestException as error:
+        print(f"Failed to start the Minecraft server through Crafty: {error}")
         await interaction.followup.send("Crafty couldn't start the server. Please contact me.", ephemeral=True)
         return
 
